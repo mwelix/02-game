@@ -1,0 +1,241 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ласточка</title>
+<style>
+  body { margin:0; height:100dvh; display:grid; place-items:center; background:radial-gradient(ellipse at center,#543868,#170f30 76%) }
+  canvas {
+    width:min(96vw, 57dvh, 480px);
+    background:linear-gradient(#563b9c, #c170bf 35%, #ff9a91 56%, #ffdc93 75%);
+    box-shadow:0 20px 70px #10072199,0 0 0 3px #ffffff30; border-radius:24px; touch-action:none; cursor:pointer;
+  }
+</style>
+<canvas width="360" height="600"></canvas>
+<script>
+const canvas = document.querySelector("canvas");
+const ctx = canvas.getContext("2d");
+// Координаты считаются от верхнего левого угла. Чем больше y, тем ниже птица.
+const x = 82, radius = 12, ground = 570;
+// width — ширина трубы, gap — высота прохода в пикселях.
+const width = 52, gap = 200;
+let y, speed, pipes, score;
+// Браузер хранит числа как текст. Number переводит текст обратно в число.
+let best = 0;
+try {
+  best = Number(localStorage.getItem("lastochka.best")) || 0;
+} catch {
+  // Если хранилище закрыто, игра всё равно работает.
+}
+
+function addPoint() {
+  score++;
+  if (score > best) {
+    best = score;
+    try {
+      localStorage.setItem("lastochka.best", String(best));
+    } catch {
+      // В этом случае рекорд сохранится только до обновления страницы.
+    }
+  }
+}
+
+// Сначала проверяем самый высокий порог.
+function getLevel() {
+  if (score >= 10) return 3;
+  if (score >= 5) return 2;
+  return 1;
+}
+
+// Скорость труб в пикселях в секунду для каждого уровня.
+function pipeSpeed() {
+  if (getLevel() === 3) return 245;
+  if (getLevel() === 2) return 210;
+  return 170;
+}
+// ready — ожидание, playing — полёт, over — проигрыш.
+let state = "ready";
+
+// Возвращаем птицу и трубы на старт и обнуляем очки.
+function reset() {
+  y = 285;
+  speed = 0;
+  score = 0;
+  pipes = [{x: 340, top: 200}];
+}
+reset();
+
+// Нажатие запускает игру. Отрицательная скорость направлена вверх.
+function flap() {
+  if (state === "over") reset();
+  state = "playing";
+  speed = -350;
+}
+// Браузер вызовет flap, когда игрок нажмёт мышью или коснётся поля.
+canvas.onpointerdown = flap;
+document.onkeydown = event => {
+  if (event.code === "Space" && !event.repeat) flap();
+};
+
+// dt — время между кадрами в секундах.
+function update(dt) {
+  // Каждую секунду скорость растёт на 940. Птица замедляет подъём и падает.
+  speed += 940 * dt;
+  y += speed * dt;
+  if (y < radius) {
+    y = radius;
+    speed = 0;
+  }
+  if (y + radius >= ground) {
+    y = ground - radius;
+    state = "over";
+    return;
+  }
+
+  const movement = pipeSpeed() * dt;
+  for (const pipe of pipes) {
+    pipe.x -= movement;
+    const right = pipe.x + width;
+    // Сначала проверяем совпадение по горизонтали, затем выход за границы прохода.
+    const overlaps = x + radius > pipe.x && x - radius < right;
+    if (overlaps && (y - radius < pipe.top || y + radius > pipe.top + gap)) {
+      state = "over";
+      return;
+    }
+    // Засчитываем проход один раз, когда вся птичка миновала трубу.
+    if (!pipe.passed && x - radius >= right) {
+      pipe.passed = true;
+      addPoint();
+    }
+  }
+  if (pipes[pipes.length - 1].x <= 140) {
+    pipes.push({x: 360, top: 100 + Math.random() * 210});
+  }
+  if (pipes[0].x + width < 0) pipes.shift();
+}
+
+function circle(cx, cy, r, color) {
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+// Рисуем один кадр. Здесь можно менять цвета и надписи.
+// Рисуем в координатах 360 × 600, но с повышенной чёткостью.
+canvas.width = 720;
+canvas.height = 1200;
+ctx.scale(2, 2);
+const ink = "#271947";
+
+function box(left, top, w, h, color, round = 0) {
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.roundRect(left, top, w, h, round);
+  ctx.fill();
+}
+
+function label(text, center, top, size, color = "white") {
+  ctx.fillStyle = color;
+  ctx.textAlign = "center";
+  ctx.font = "900 " + size + "px Arial";
+  ctx.fillText(text, center, top);
+}
+
+function landscape() {
+  // Звёзды, солнце и облака
+  for (let i = 1; i <= 42; i++) {
+    circle(i * 97 % 360, i * i * 19 % 245, i % 4 === 0 ? 1.5 : .7, "#fff5dbbb");
+  }
+  circle(245, 355, 88, "#ffe69933");
+  circle(245, 355, 70, "#fff2ac");
+  box(0, 318, 125, 6, "#fff2d875", 4);
+  box(42, 309, 48, 5, "#fff2d875", 4);
+  box(265, 333, 110, 5, "#ffbd95", 4);
+  box(210, 363, 140, 4, "#ffba94", 4);
+
+  // Три слоя гор. Каждая строка задаёт контур вершин.
+  for (const [color, path] of [
+    ["#cf7298","M0 370 L58 330 L170 414 L215 390 L245 404 L360 322"],
+    ["#915492","M0 387 L64 413 L107 387 L226 464 L318 389 L360 403"],
+    ["#533976","M0 408 Q160 568 360 431"]
+  ]) {
+    ctx.fillStyle = color;
+    ctx.fill(new Path2D(path + " V600 H0 Z"));
+  }
+  for (let i = 0; i < 32; i++) {
+    circle(i * 12, 548 + 19 * Math.sin(i / 3), 24, "#38255c");
+  }
+}
+
+function tube(left, top, height, rim) {
+  box(left + 3, top, width - 6, height, "#12545a");
+  box(left + 7, top, width - 20, height, "#22b88e");
+  box(left + 12, top, 7, height, "#6be6ae");
+  box(left, rim, width, 22, "#144359", 5);
+  box(left + 3, rim + 3, width - 6, 13, "#31d79c", 3);
+  box(left + 7, rim + 5, 23, 3, "#beffbd", 2);
+}
+
+function bird() {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(speed / 1100);
+  ctx.fillStyle = ink;
+  ctx.fill(new Path2D("M-6 -4 L-23 -9 L-16 0 L-23 8 L-5 5 Z"));
+  circle(0, 0, radius, ink);
+  circle(2, 4, 8, "#fff2dc");
+  circle(5, -3, 3, "white");
+  circle(6, -3, 1.7, ink);
+  ctx.fillStyle = "#ffad44";
+  ctx.fill(new Path2D("M10 -2 L18 1 L10 4 Z"));
+  ctx.rotate(speed < 0 ? -.5 : .4);
+  ctx.fillStyle = "#5653bb";
+  ctx.fill(new Path2D("M-2 0 Q-6 -10 -19 -8 Q-14 8 -2 0"));
+  ctx.restore();
+}
+
+function draw() {
+  ctx.clearRect(0, 0, 360, 600);
+  landscape();
+  if (state !== "ready") {
+    for (const pipe of pipes) {
+      tube(pipe.x, 0, pipe.top, pipe.top - 22);
+      tube(pipe.x, pipe.top + gap, ground - pipe.top - gap, pipe.top + gap);
+    }
+  }
+  box(0, ground, 360, 30, ink);
+  box(0, ground, 360, 4, "#ffb282");
+  bird();
+  box(14, 16, 95, 32, ink, 16);
+  box(226, 16, 120, 32, ink, 16);
+  label("СЧЁТ  " + score, 61, 37, 13);
+  label("РЕКОРД  " + best, 286, 37, 13, "#ffdc85");
+
+  if (state === "playing") {
+    label("УРОВЕНЬ " + getLevel(), 180, 590, 13, "#ffdc85");
+    return;
+  }
+  const ready = state === "ready";
+  const title = ready ? "Ласточка" : "Конец игры";
+  box(16, 97, 328, 117, ink, 26);
+  label(title, 180, 155, ready ? 54 : 44, "#fff4d8");
+  label(ready ? "Пролетай между трубами" : "Твой счёт — " + score, 180, 188, 16, "#ffbcac");
+  box(67, 453, 226, 58, ink, 29);
+  box(67, 447, 226, 56, "#ffda78", 28);
+  label(ready ? "Играть  ▶" : "Ещё раз  ▶", 180, 483, 22, ink);
+  label("Нажми на экран или пробел", 180, 542, 15);
+}
+let last = performance.now();
+// Браузер вызывает эту функцию перед каждым новым кадром.
+function frame(now) {
+  const dt = Math.min((now - last) / 1000, 0.03);
+  last = now;
+  if (state === "playing") update(dt);
+  draw();
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+</html>
+
